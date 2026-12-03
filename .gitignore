@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+*.egg
+*.egg-info
+*.egg-info/
+*.dist-info/
+
+# OS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Local config files
+.env
+*.local
+
+# IDE
+.vscode/
+.idea/
+
+# macOS
+*.DS_Store
