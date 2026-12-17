@@ -5,22 +5,40 @@ HTTP hop) and registers them as stdio MCP tools so Hermes can call them
 natively from any conversation.
 
 Run standalone:
-    cd /Users/your-username/virtualenvs/mcpservers/unifiedchatrag
-    source venv/bin/activate
+    export UCR_ROOT="/path/to/your/unifiedchatrag"   # optional
+    python -m venv venv && source venv/bin/activate
+    pip install mcp
     python server.py
+
+All paths are resolved from the UCR_ROOT environment variable (default:
+$HOME/virtualenvs/unifiedchatrag) so no machine-specific paths or usernames
+are baked into the source. Individual export locations can be overridden with
+the DEFAULT_* environment variables.
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 # --- Make UnifiedChatRAG importable ---------------------------------------
-UCR_ROOT = "/Users/your-username/virtualenvs/unifiedchatrag"
-UCR_VENV_SITE = "/Users/your-username/virtualenvs/unifiedchatrag/venv/lib/python3.12/site-packages"
+# Resolve from environment; never hardcode a home directory or username.
+UCR_ROOT = Path(os.environ.get("UCR_ROOT", Path.home() / "virtualenvs" / "unifiedchatrag"))
+UCR_VENV_SITE = Path(
+    os.environ.get(
+        "UCR_VENV_SITE",
+        UCR_ROOT
+        / "venv"
+        / "lib"
+        / f"python{sys.version_info.major}.{sys.version_info.minor}"
+        / "site-packages",
+    )
+)
 
 for p in (UCR_ROOT, UCR_VENV_SITE):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+    sp = str(p)
+    if sp not in sys.path:
+        sys.path.insert(0, sp)
 
 # Avoid pulling in a different Python's site-packages (Hermes runs 3.11,
 # UCR is 3.12). Strip inherited PYTHONPATH like UCR's start.sh does.
@@ -64,18 +82,45 @@ def _ingest_module():
 def _db_module():
     global _DB_MOD
     if _DB_MOD is None:
-        sys.path.insert(0, str(Path(UCR_ROOT) / "storage"))
+        sys.path.insert(0, str(UCR_ROOT / "storage"))
         import db  # noqa: E402
         _DB_MOD = db
     return _DB_MOD
 
 
-# Default export locations discovered from the project itself.
-DEFAULT_CLAUDE = f"{UCR_ROOT}/data/claude-data-01/conversations.json"
-DEFAULT_CLAUDE_MEMORIES = f"{UCR_ROOT}/data/claude-data-01/memories.json"
-DEFAULT_GEMINI = f"{UCR_ROOT}/data/gemini-data-01/Gemini in Workspace/Conversation History"
-DEFAULT_CHATGPT = f"{UCR_ROOT}/data/openai"
-DEFAULT_DB = f"{UCR_ROOT}/data/archive.sqlite3"
+# Default export locations resolved from UCR_ROOT (each overridable via env).
+DEFAULT_CLAUDE = str(
+    Path(
+        os.environ.get(
+            "DEFAULT_CLAUDE",
+            UCR_ROOT / "data" / "claude-data-01" / "conversations.json",
+        )
+    )
+)
+DEFAULT_CLAUDE_MEMORIES = str(
+    Path(
+        os.environ.get(
+            "DEFAULT_CLAUDE_MEMORIES",
+            UCR_ROOT / "data" / "claude-data-01" / "memories.json",
+        )
+    )
+)
+DEFAULT_GEMINI = str(
+    Path(
+        os.environ.get(
+            "DEFAULT_GEMINI",
+            UCR_ROOT
+            / "data"
+            / "gemini-data-01"
+            / "Gemini in Workspace"
+            / "Conversation History",
+        )
+    )
+)
+DEFAULT_CHATGPT = str(
+    Path(os.environ.get("DEFAULT_CHATGPT", UCR_ROOT / "data" / "openai"))
+)
+DEFAULT_DB = str(Path(os.environ.get("DEFAULT_DB", UCR_ROOT / "data" / "archive.sqlite3")))
 
 
 @mcp.tool()
@@ -152,11 +197,11 @@ def ask(
         limit: Max results retrieved.
         per_collection_limit: Max results per collection.
         context_chars: Max context characters sent to the model.
-        chat_model: Ollama chat model override (default qwen3:32b).
+        chat_model: Ollama chat model override (default qwen2.5vl:7b).
     Returns:
         Dict with answer, citations, model used, and retrieval errors.
     """
-    ask = _ask_module()
+    ask_mod = _ask_module()
     import json as _json  # noqa: E402
 
     conv_history = None
@@ -166,7 +211,7 @@ def ask(
         except _json.JSONDecodeError:
             return {"ok": False, "error": "history must be a JSON array of {role,content}"}
 
-    config = ask.AskRequestConfig(
+    config = ask_mod.AskRequestConfig(
         query=query,
         systems=[s.strip() for s in systems.split(",")] if systems else None,
         conversation_history=conv_history,
@@ -177,8 +222,8 @@ def ask(
         chat_model=chat_model or "qwen2.5vl:7b",
     )
     try:
-        response = ask.ask_everything(config)
-    except ask.AskError as exc:  # type: ignore[attr-defined]
+        response = ask_mod.ask_everything(config)
+    except ask_mod.AskError as exc:  # type: ignore[attr-defined]
         return {"ok": False, "error": str(exc)}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": f"Ask failed: {exc}"}
