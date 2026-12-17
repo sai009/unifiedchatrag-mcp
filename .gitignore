@@ -30,7 +30,12 @@ develop-eggs/
 
 # Local config files
 .env
+.env.local
 *.local
+
+# Logs
+*.log
+logs/
 
 # IDE
 .vscode/
